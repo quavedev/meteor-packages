@@ -922,3 +922,46 @@ Tinytest.addAsync(
     SyncedCron.options.blockedJobTimeoutMs = originalTimeout;
   }
 );
+
+Tinytest.addAsync(
+  'Running job lookup uses the { name, finishedAt } index',
+  async (test) => {
+    await SyncedCron._reset();
+
+    const rawCollection = SyncedCron._collection.rawCollection();
+
+    const indexes = await rawCollection.indexes();
+    const hasIndex = indexes.some(
+      (index) =>
+        JSON.stringify(index.key) === JSON.stringify({ name: 1, finishedAt: 1 })
+    );
+    test.isTrue(hasIndex, 'History collection should have a { name: 1, finishedAt: 1 } index');
+
+    // One finished and one running job, as written by _entryWrapper
+    await SyncedCron._collection.insertAsync({
+      name: 'Index Job',
+      intendedAt: new Date(Date.now() - 60000),
+      startedAt: new Date(Date.now() - 60000),
+      finishedAt: new Date(Date.now() - 59000),
+      processId: SyncedCron.processId,
+    });
+    await SyncedCron._collection.insertAsync({
+      name: 'Index Job',
+      intendedAt: new Date(),
+      startedAt: new Date(),
+      processId: SyncedCron.processId,
+    });
+
+    // Same query _entryWrapper runs before every job execution
+    const query = { name: 'Index Job', finishedAt: { $exists: false } };
+
+    const explain = await rawCollection.find(query).limit(1).explain();
+    const winningPlan = JSON.stringify(explain.queryPlanner.winningPlan);
+    test.isTrue(winningPlan.includes('IXSCAN'), 'Query should use an index scan');
+    test.isFalse(winningPlan.includes('COLLSCAN'), 'Query should not scan the collection');
+
+    const runningJob = await SyncedCron._collection.findOneAsync(query);
+    test.isNotUndefined(runningJob, 'Running job should be found');
+    test.isUndefined(runningJob.finishedAt, 'Found job should be the running one');
+  }
+);

@@ -111,6 +111,11 @@ Meteor.startup(async function syncedCronStartup() {
     { unique: true }
   );
 
+  // Serves the "is this job already running?" lookup done before every run
+  // ({ name, finishedAt: { $exists: false } }). Without it, that query scans
+  // the whole history collection.
+  await SyncedCron._collection.createIndexAsync({ name: 1, finishedAt: 1 });
+
   if (options.collectionTTL) {
     if (options.collectionTTL > minTTL)
       await SyncedCron._collection.createIndexAsync(
