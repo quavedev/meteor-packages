@@ -1,6 +1,10 @@
 # Changelog
 
 
+## 2.4.1
+
+- Add a `{ name: 1, finishedAt: 1 }` index to the history collection. The check for an already running job (`{ name, finishedAt: { $exists: false } }`), done before every job run, was a full collection scan and could cause 100% CPU on large `cronHistory` collections. The index is created on startup like the existing ones. Fixes [#8](https://github.com/quavedev/meteor-packages/issues/8).
+
 ## 2.4.0
 
 - Add `noProcessExit` config option (default: `false`). When set to `true`, SyncedCron will not call `process.exit()` after handling signals or fatal errors, allowing Meteor or other handlers to control the process lifecycle. Fixes [#15](https://github.com/quavedev/meteor-packages/issues/15).
